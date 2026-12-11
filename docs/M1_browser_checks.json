@@ -1,0 +1,21 @@
+{
+  "checks_passed": [
+    "Default Germany/Japan cards, finding and desktop screenshot",
+    "Filters, exact values and data default to collapsed; keyboard toggle preserves selection and module navigation",
+    "Toolbar hidden; drag pans, wheel zooms and double-click restores the initial view",
+    "Comparison and navigation preserve panned view; reference lines align during dragging and reach viewport edges",
+    "Distant viewport extends native reference endpoints",
+    "USA label stays inside the plot at 1440px and 1280px in Similar exports 1.25x after changing filters",
+    "Both matching dimensions and both threshold choices",
+    "Actual India scatter point click updates comparison",
+    "Year change clears an ineligible comparison and stale point selection",
+    "No-match state without automatic widening or stale cards",
+    "Single six-country anchor selector with selected state; global comparison candidates",
+    "Navigation away and back preserves M1 state",
+    "Downloaded CSV agrees with visible matches and selected comparison",
+    "Relative GDP/export bars, percentage-point gap and CSV agree; >100 values remain visible; empty comparisons clear the chart",
+    "390px viewport without horizontal page overflow or graph/card overlap; mobile screenshot",
+    "Overview and Geography handoffs, live selection, and Undo work with the Economy filters collapsed"
+  ],
+  "browser_errors": []
+}

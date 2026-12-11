@@ -1,0 +1,186 @@
+# 📡 Trading signals: https://194-242-56-10.sslip.io/m/gh
+"""Application shell: compact header, persistent module navigation and analysis area.
+
+The shell knows nothing about module internals — it only asks the registry for nav
+items and panels. It owns the two global stores and is their *sole writer*.
+"""
+
+from __future__ import annotations
+
+from dash import Input, Output, dcc, html, callback_context
+
+from src import config
+from src.ids import ACTIVE_MODULE, GLOBAL_FILTERS, RESIZE_TOKEN, nav_id
+from src.modules import build_panels, nav_items
+
+DEFAULT_MODULE = "M0"
+
+
+# --- building blocks ----------------------------------------------------------
+def _header() -> html.Header:
+    return html.Header(
+        [
+            html.Div(
+                [
+                    html.Span("Trade atlas", className="brand-name"),
+                    html.Span(
+                        "Global trade over three decades", className="brand-caption"
+                    ),
+                ],
+                className="masthead-brand",
+            ),
+            html.Div(
+                [
+                    html.Span("1995–2024", className="header-period"),
+                    html.Span("BACI / CHELEM / GeoDist", className="header-source"),
+                ],
+                className="header-meta",
+            ),
+        ],
+        className="app-header",
+    )
+
+
+def _nav() -> html.Nav:
+    titles = {
+        "M0": ("Overview", "The global context"),
+        "M2": ("Geography", "Distance & partners"),
+        "M1": ("Economy", "GDP & export scale"),
+        "M3": ("Trade partners", "Flows & regions"),
+        "M4": ("Product structure", "Share & specialization"),
+        "M5": ("Time change", "Recovery & structure"),
+    }
+    buttons = []
+    for module_id, label in nav_items():
+        title, desc = titles[module_id]
+        buttons.append(
+            html.Button(
+                [
+                    html.Span(
+                        module_id, className="nav-code", **{"aria-hidden": "true"}
+                    ),
+                    html.Span(
+                        [html.Strong(title), html.Small(desc)], className="nav-copy"
+                    ),
+                ],
+                id=nav_id(module_id),
+                n_clicks=0,
+                className="nav-item",
+                **{"aria-label": label.strip()},
+            )
+        )
+    return html.Nav(buttons, className="nav", **{"aria-label": "Analysis modules"})
+
+
+def _view_area() -> html.Div:
+    return html.Div(
+        className="view-area",
+        children=[
+            dcc.Loading(
+                id="view-loading",
+                type="dot",
+                color="#315c88",
+                delay_show=350,
+                children=html.Div(
+                    id="module-host", className="module-host", children=build_panels()
+                ),
+            ),
+            html.Footer(
+                "CEPII merchandise trade · Nominal current USD · Descriptive analysis",
+                className="app-footer",
+            ),
+        ],
+    )
+
+
+# --- layout -------------------------------------------------------------------
+def build_layout() -> html.Div:
+    return html.Div(
+        className="page-shell",
+        children=[
+            # Read-only compatibility snapshot for unfinished legacy placeholders.
+            # Implemented modules own their controls; this is not a live global filter.
+            dcc.Store(
+                id=GLOBAL_FILTERS,
+                storage_type="memory",
+                data={
+                    "year": config.DEFAULT_YEAR,
+                    "country": "CHN",
+                    "product": "TOTAL",
+                    "indicator": "export_value",
+                },
+            ),
+            dcc.Store(id=ACTIVE_MODULE, storage_type="memory", data=DEFAULT_MODULE),
+            dcc.Store(id=RESIZE_TOKEN, storage_type="memory"),
+            html.A("Skip to analysis", href="#analysis-main", className="skip-link"),
+            html.Div([_header(), _nav()], className="app-chrome"),
+            html.Div(
+                [
+                    html.Main(
+                        _view_area(),
+                        id="analysis-main",
+                        tabIndex=-1,
+                        className="right-col",
+                    ),
+                ],
+                className="workspace",
+            ),
+        ],
+    )
+
+
+# --- shell callbacks ----------------------------------------------------------
+def register_shell_callbacks(app) -> None:
+    module_ids = [m for m, _ in nav_items()]
+    nav_ids = [nav_id(m) for m in module_ids]
+    panel_ids = [f"{m}-panel" for m in module_ids]
+
+    @app.callback(
+        Output(ACTIVE_MODULE, "data"),
+        [Input(i, "n_clicks") for i in nav_ids],
+        prevent_initial_call=True,
+    )
+    def _set_active_module(*_n_clicks):
+        triggered = callback_context.triggered_id
+        if not triggered:
+            return DEFAULT_MODULE
+        return triggered.split("nav-", 1)[1]
+
+    @app.callback(
+        [Output(i, "className") for i in nav_ids]
+        + [Output(i, "className") for i in panel_ids],
+        Input(ACTIVE_MODULE, "data"),
+    )
+    def _toggle_visibility(active_module):
+        nav_classes = [
+            "nav-item on" if m == active_module else "nav-item" for m in module_ids
+        ]
+        panel_classes = [
+            "module-panel" if m == active_module else "module-panel panel-hidden"
+            for m in module_ids
+        ]
+        return nav_classes + panel_classes
+
+    app.clientside_callback(
+        """
+        function(active) {
+            // Navigation changes the reading position, never a module's filter state.
+            window.scrollTo({top:0, behavior:'instant'});
+            window.requestAnimationFrame(function() {
+                window.setTimeout(function() {
+                    var panel = document.getElementById(active + '-panel');
+                    if (!panel || !window.Plotly) return;
+                    panel.querySelectorAll('.js-plotly-plot').forEach(function(gd) {
+                        window.Plotly.Plots.resize(gd);
+                    });
+                    document.querySelectorAll('.nav-item').forEach(function(button) {
+                        button.setAttribute('aria-current',button.id === 'nav-' + active ? 'page' : 'false');
+                    });
+                }, 100);
+            });
+            return active;
+        }
+        """,
+        Output(RESIZE_TOKEN, "data"),
+        Input(ACTIVE_MODULE, "data"),
+    )
